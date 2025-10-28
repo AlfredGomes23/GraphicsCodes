@@ -1,0 +1,148 @@
+#include <GL/glut.h>
+#include <cmath>
+#include <vector>
+
+int displayWidth = 512;
+int displayHeight = 512;
+int circleCount = 14;
+int outerLimit = 240;
+int innerLimit = 10;
+
+struct ColorRGB {
+    float red, green, blue;
+    ColorRGB(float r_val = 0.0f, float g_val = 0.0f, float b_val = 0.0f)
+        : red(r_val), green(g_val), blue(b_val) {}
+
+    static ColorRGB combineColors(ColorRGB color1, ColorRGB color2, float mix) {
+        return ColorRGB(
+            color1.red + (color2.red - color1.red) * mix,
+            color1.green + (color2.green - color1.green) * mix,
+            color1.blue + (color2.blue - color1.blue) * mix
+        );
+    }
+};
+
+ColorRGB colorPalette[] = {
+    ColorRGB(1.0f, 1.0f, 1.0f),       // #ffffff (Pure White - Center)
+    ColorRGB(0.965f, 0.973f, 0.976f), // #f6f8f9 (Very Light Blue/Gray)
+    ColorRGB(0.761f, 0.859f, 0.965f), // #c2dbf6 (Light Blue)
+    ColorRGB(0.600f, 0.729f, 0.859f), // #99badb (Medium Light Blue)
+    ColorRGB(0.384f, 0.600f, 0.745f), // #6299be (Medium Blue)
+    ColorRGB(0.220f, 0.490f, 0.702f), // #387db3 (Dark Blue)
+    ColorRGB(0.271f, 0.329f, 0.565f)  // #455490 (Dark Indigo)
+};
+int paletteSize = 7;
+
+ColorRGB calculateColor(float progress) {
+    progress = progress < 0.0f ? 0.0f : (progress > 1.0f ? 1.0f : progress);
+    float segmentSize = 1.0f / (paletteSize - 1);
+    int colorIndex = static_cast<int>(progress / segmentSize);
+    colorIndex = colorIndex < paletteSize - 1 ? colorIndex : paletteSize - 2;
+    float blendAmount = (progress - colorIndex * segmentSize) / segmentSize;
+    return ColorRGB::combineColors(colorPalette[colorIndex], colorPalette[colorIndex + 1], blendAmount);
+}
+
+void renderCircularBand(int centerX, int centerY, int innerRadius, int outerRadius, ColorRGB bandColor) {
+    glColor3f(bandColor.red, bandColor.green, bandColor.blue);
+    int detailLevel = 160;
+    glBegin(GL_TRIANGLE_STRIP);
+    for (int vertex = 0; vertex <= detailLevel; vertex++) {
+        float angle = 2.0f * M_PI * vertex / detailLevel;
+        float cosine = cos(angle);
+        float sine = sin(angle);
+        glVertex2f(centerX + outerRadius * cosine, centerY + outerRadius * sine);
+        glVertex2f(centerX + innerRadius * cosine, centerY + innerRadius * sine);
+    }
+    glEnd();
+}
+
+void createCircularPattern() {
+    int patternCenterX = displayWidth / 2;
+    int patternCenterY = displayHeight / 2;
+
+    glClearColor(0.05f, 0.05f, 0.08f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    int minThickness = 4;   // Scaled down thickness
+    int maxThickness = 42;  // Scaled down thickness
+
+    std::vector<int> thicknessValues(circleCount);
+    int totalThickness = 0;
+
+    for (int circleIndex = 0; circleIndex < circleCount; circleIndex++) {
+        float positionRatio = static_cast<float>(circleIndex) / (circleCount - 1);
+        float thicknessScale = positionRatio * positionRatio;
+        thicknessValues[circleIndex] = minThickness + static_cast<int>((maxThickness - minThickness) * thicknessScale);
+        totalThickness += thicknessValues[circleIndex];
+    }
+
+    float scaleFactor = 1.0f;
+    int availableSpace = outerLimit - innerLimit;
+    if (totalThickness > availableSpace) {
+        scaleFactor = static_cast<float>(availableSpace) / totalThickness;
+    }
+
+    int currentRadius = innerLimit;
+
+    for (int circleIndex = 0; circleIndex < circleCount; circleIndex++) {
+        int actualThickness = static_cast<int>(thicknessValues[circleIndex] * scaleFactor);
+        if (actualThickness < 2) actualThickness = 2;
+
+        int nextRadius = currentRadius + actualThickness;
+
+        if (circleIndex == circleCount - 1) {
+            nextRadius = outerLimit;
+            actualThickness = nextRadius - currentRadius;
+        }
+
+        float colorProgress = static_cast<float>(circleIndex) / (circleCount - 1);
+        ColorRGB currentColor = calculateColor(colorProgress);
+        renderCircularBand(patternCenterX, patternCenterY, currentRadius, nextRadius, currentColor);
+
+        currentRadius = nextRadius;
+    }
+}
+
+void drawScene() {
+    glClear(GL_COLOR_BUFFER_BIT);
+    glLoadIdentity();
+    createCircularPattern();
+    glFlush();
+}
+
+void initializeGraphics() {
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    gluOrtho2D(0, displayWidth, 0, displayHeight);
+    glMatrixMode(GL_MODELVIEW);
+}
+
+void handleResize(int newWidth, int newHeight) {
+    glViewport(0, 0, newWidth, newHeight);
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    gluOrtho2D(0, newWidth, 0, newHeight);
+    glMatrixMode(GL_MODELVIEW);
+}
+
+void processKeyboard(unsigned char key, int mouseX, int mouseY) {
+    if (key == 27) exit(0);
+    if (key == 'r') glutPostRedisplay();
+}
+
+int main(int argc, char** argv) {
+    glutInit(&argc, argv);
+    glutInitDisplayMode(GLUT_SINGLE | GLUT_RGB);
+    glutInitWindowSize(displayWidth, displayHeight);
+    glutInitWindowPosition(150, 100);
+    glutCreateWindow("Scaled White to Blue Gradient");
+
+    initializeGraphics();
+    glutDisplayFunc(drawScene);
+    glutReshapeFunc(handleResize);
+    glutKeyboardFunc(processKeyboard);
+
+    glutMainLoop();
+    return 0;
+}

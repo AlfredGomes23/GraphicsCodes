@@ -1,0 +1,148 @@
+#ifdef __APPLE__
+#include <GLUT/glut.h>
+#else
+#include <GL/glut.h>
+#endif
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <algorithm>
+#include <cmath>
+
+int WINDOW_WIDTH = 800;
+int WINDOW_HEIGHT = 600;
+int x1w = 50;
+int y1w = 50;
+int x2w = 400;
+int y2w = 350;
+
+int px1, py1, px2, py2;
+
+void draw_pixel(int x, int y)
+{
+    glBegin(GL_POINTS);
+    glVertex2i(x, y);
+    glEnd();
+}
+
+void bresenham_pixel(int x1, int y1, int x2, int y2)
+{
+    int dx = std::abs(x2 - x1);
+    int dy = std::abs(y2 - y1);
+    int sx = (x2 >= x1) ? 1 : -1;
+    int sy = (y2 >= y1) ? 1 : -1;
+    if (dx == 0 && dy == 0)
+    {
+        draw_pixel(x1, y1);
+        return;
+    }
+    if (dx >= dy)
+    {
+        int err = dx / 2;
+        int x = x1;
+        int y = y1;
+        for (int i = 0; i <= dx; ++i)
+        {
+            draw_pixel(x, y);
+            x += sx;
+            err -= dy;
+            if (err < 0)
+            {
+                y += sy;
+                err += dx;
+            }
+        }
+    }
+    else
+    {
+        int err = dy / 2;
+        int x = x1;
+        int y = y1;
+        for (int i = 0; i <= dy; ++i)
+        {
+            draw_pixel(x, y);
+            y += sy;
+            err -= dx;
+            if (err < 0)
+            {
+                x += sx;
+                err += dy;
+            }
+        }
+    }
+}
+
+void display()
+{
+    glClear(GL_COLOR_BUFFER_BIT);
+    glColor3f(1.0f, 1.0f, 1.0f);
+    glPointSize(1.0f);
+    bresenham_pixel(px1, py1, px2, py2);
+    glFlush();
+}
+
+void map_to_pixels()
+{
+    int minx = std::min(x1w, x2w);
+    int maxx = std::max(x1w, x2w);
+    int miny = std::min(y1w, y2w);
+    int maxy = std::max(y1w, y2w);
+    int margin = 20;
+    double wx0 = double(minx - margin);
+    double wx1 = double(maxx + margin);
+    double wy0 = double(miny - margin);
+    double wy1 = double(maxy + margin);
+    if (wx0 == wx1) { wx0 -= 100; wx1 += 100; }
+    if (wy0 == wy1) { wy0 -= 100; wy1 += 100; }
+    double worldW = wx1 - wx0;
+    double worldH = wy1 - wy0;
+    double sx = (WINDOW_WIDTH - 1) / worldW;
+    double sy = (WINDOW_HEIGHT - 1) / worldH;
+    double scale = std::min(sx, sy);
+    double pxUsedW = worldW * scale;
+    double pxUsedH = worldH * scale;
+    double leftPad = std::floor((WINDOW_WIDTH - pxUsedW) / 2.0);
+    double bottomPad = std::floor((WINDOW_HEIGHT - pxUsedH) / 2.0);
+    auto mapx = [&](int wx)->int {
+        return int(std::round(leftPad + (double(wx) - wx0) * scale));
+    };
+    auto mapy = [&](int wy)->int {
+        return int(std::round(bottomPad + (double(wy) - wy0) * scale));
+    };
+    px1 = mapx(x1w);
+    py1 = mapy(y1w);
+    px2 = mapx(x2w);
+    py2 = mapy(y2w);
+}
+
+int main(int argc, char **argv)
+{
+    std::cout << "Enter x1 y1 x2 y2 or press Enter to use defaults: ";
+    std::string line;
+    std::getline(std::cin, line);
+    if (!line.empty())
+    {
+        std::istringstream iss(line);
+        int a, b, c, d;
+        if (iss >> a >> b >> c >> d)
+        {
+            x1w = a;
+            y1w = b;
+            x2w = c;
+            y2w = d;
+        }
+    }
+    map_to_pixels();
+    glutInit(&argc, argv);
+    glutInitDisplayMode(GLUT_SINGLE | GLUT_RGB);
+    glutInitWindowSize(WINDOW_WIDTH, WINDOW_HEIGHT);
+    glutInitWindowPosition(100, 100);
+    glutCreateWindow("Bresenham Line Drawing");
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    gluOrtho2D(0, WINDOW_WIDTH - 1, 0, WINDOW_HEIGHT - 1);
+    glutDisplayFunc(display);
+    glutMainLoop();
+    return 0;
+}
